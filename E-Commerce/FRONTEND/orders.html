@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BagIt | My Orders</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        .orders-page {
+            max-width: 960px;
+            margin: 2rem auto;
+            padding: 0 1.5rem;
+        }
+        .orders-page h1 {
+            font-size: 1.6rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .order-card {
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-bottom: 1.25rem;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+            border: 1px solid #e0e0e0;
+        }
+        .order-header {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #f0f0f0;
+            margin-bottom: 1rem;
+        }
+        .status-badge {
+            background: #e6f4ea;
+            color: #1e7e34;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        .status-badge.cancelled {
+            background: #fce8e6;
+            color: #c5221f;
+        }
+        .order-meta {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 0.75rem;
+            font-size: 0.9rem;
+            color: #555;
+            margin-bottom: 1rem;
+        }
+        .order-items-list {
+            border-top: 1px dashed #e0e0e0;
+            padding-top: 0.75rem;
+        }
+        .order-item-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.4rem 0;
+            font-size: 0.95rem;
+        }
+        .cancel-btn {
+            margin-top: 0.85rem;
+            padding: 0.45rem 1rem;
+            background: #dc3545;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .cancel-btn:hover {
+            background: #b02a37;
+        }
+        .empty-state {
+            text-align: center;
+            background: #fff;
+            padding: 3rem 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+        }
+        .empty-state a {
+            display: inline-block;
+            margin-top: 1rem;
+            padding: 0.65rem 1.4rem;
+            background: #2874f0;
+            color: #fff;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <nav class="navbar">
+        <div class="logo">
+            <i class="fa-solid fa-bag-shopping"></i>
+            <h2>BagIt</h2>
+        </div>
+        <div class="nav-links">
+            <a href="index.html"><i class="fa-solid fa-house"></i> Home</a>
+            <a href="orders.html" class="active"><i class="fa-solid fa-box"></i> My Orders</a>
+            <a href="login.html"><i class="fa-solid fa-user"></i> Login</a>
+            <a href="cart.html"><i class="fa-solid fa-cart-shopping"></i> Cart</a>
+        </div>
+    </nav>
+</header>
+
+<main class="orders-page">
+    <h1><i class="fa-solid fa-box" style="color: #2874f0;"></i> My Orders</h1>
+    <div id="ordersContainer">
+        <p>Loading your orders...</p>
+    </div>
+</main>
+
+<footer>
+    <p>© 2026 BagIt. All Rights Reserved.</p>
+</footer>
+
+<script>
+    function getExpectedDelivery(createdAt) {
+        if (!createdAt) return '5–7 business days';
+        const deliveryDate = new Date(createdAt);
+        deliveryDate.setDate(deliveryDate.getDate() + 5);
+        return deliveryDate.toLocaleDateString('en-IN', {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric'
+        });
+    }
+
+    async function cancelOrder(orderId) {
+        if (!confirm(`Are you sure you want to cancel Order #${orderId}?`)) return;
+
+        const token = localStorage.getItem('token');
+        try {
+            const res = await fetch(`http://localhost:5000/api/orders/${orderId}/cancel`, {
+                method: 'PUT',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Order cancelled.');
+                loadOrders();
+            } else {
+                alert(data.message || 'Could not cancel order.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Server error while cancelling order.');
+        }
+    }
+
+    async function loadOrders() {
+        const container = document.getElementById('ordersContainer');
+        const token = localStorage.getItem('token');
+
+        if (!token) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <p>Please log in to view your orders.</p>
+                    <a href="login.html">Go to Login</a>
+                </div>
+            `;
+            return;
+        }
+
+        try {
+            const res = await fetch('http://localhost:5000/api/orders', {
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.message || 'Could not load orders');
+            }
+
+            const orders = await res.json();
+
+            if (!Array.isArray(orders) || orders.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <p>You haven't placed any orders yet.</p>
+                        <a href="index.html">Start Shopping</a>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = orders.map(order => {
+                const isCancelled = order.status === 'Cancelled';
+                const isDelivered = order.status === 'Delivered';
+                const expectedDelivery = isCancelled
+                    ? 'Cancelled'
+                    : getExpectedDelivery(order.created_at);
+
+                return `
+                    <div class="order-card">
+                        <div class="order-header">
+                            <div>
+                                <strong>Order #${order.id}</strong>
+                                <span style="color: #777; font-size: 0.9rem; margin-left: 0.5rem;">
+                                    ${order.created_at ? new Date(order.created_at).toLocaleString('en-IN') : ''}
+                                </span>
+                            </div>
+                            <span class="status-badge ${isCancelled ? 'cancelled' : ''}">
+                                ${order.status || 'Pending'}
+                            </span>
+                        </div>
+
+                        <div class="order-meta">
+                            <div><strong>Total:</strong> ₹${Number(order.total_amount).toLocaleString('en-IN')}</div>
+                            <div><strong>Payment:</strong> ${order.payment_method || 'Cash on Delivery'}</div>
+                            <div><strong>Expected Delivery:</strong> ${expectedDelivery}</div>
+                            <div><strong>Phone:</strong> ${order.phone || 'Not provided'}</div>
+                            <div style="grid-column: 1 / -1;"><strong>Address:</strong> ${order.address || 'Not provided'}</div>
+                        </div>
+
+                        ${order.items && order.items.length > 0 ? `
+                            <div class="order-items-list">
+                                ${order.items.map(item => `
+                                    <div class="order-item-row">
+                                        <span>${item.name || `Product #${item.product_id}`} × ${item.quantity}</span>
+                                        <span>₹${(Number(item.price) * Number(item.quantity)).toLocaleString('en-IN')}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+
+                        ${!isCancelled && !isDelivered ? `
+                            <button class="cancel-btn" onclick="cancelOrder(${order.id})">
+                                <i class="fa-solid fa-xmark"></i> Cancel Order
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            console.error(err);
+            container.innerHTML = `
+                <div class="empty-state">
+                    <p style="color: #e53e3e;">${err.message}</p>
+                    <a href="index.html">Back to Home</a>
+                </div>
+            `;
+        }
+    }
+
+    loadOrders();
+</script>
+
+</body>
+</html>

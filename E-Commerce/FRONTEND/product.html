@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Product Details</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    body {
+      background-color: #f8f9fa;
+      color: #212529;
+      padding: 2rem 1rem;
+    }
+    .top-nav {
+      max-width: 1000px;
+      margin: 0 auto 1rem auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .top-nav a {
+      text-decoration: none;
+      color: #0d6efd;
+      font-weight: 600;
+    }
+    .product-container {
+      max-width: 1000px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 12px;
+      padding: 2rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2.5rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    }
+    .gallery-main {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #e9ecef;
+    }
+    .thumbnails {
+      display: flex;
+      gap: 0.75rem;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+    }
+    .thumbnails img {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 2px solid transparent;
+    }
+    .thumbnails img.active,
+    .thumbnails img:hover {
+      border-color: #0d6efd;
+    }
+    .product-info {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1rem;
+    }
+    .category {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #6c757d;
+    }
+    h1 {
+      font-size: 2rem;
+      line-height: 1.2;
+    }
+    .price {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #198754;
+    }
+    .description {
+      color: #495057;
+      line-height: 1.6;
+    }
+    .options {
+      display: flex;
+      gap: 1rem;
+      margin: 0.5rem 0;
+    }
+    select, input[type="number"] {
+      padding: 0.6rem;
+      border: 1px solid #ced4da;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    input[type="number"] {
+      width: 75px;
+    }
+    .add-to-cart {
+      background-color: #0d6efd;
+      color: #fff;
+      border: none;
+      padding: 0.9rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .add-to-cart:hover {
+      background-color: #0b5ed7;
+    }
+    @media (max-width: 768px) {
+      .product-container {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="index.html">← Back to Home</a>
+    <a href="cart.html">Go to Cart →</a>
+  </nav>
+
+  <main class="product-container">
+    <!-- Left Column: Product Images -->
+    <section class="gallery">
+      <img id="mainImage" class="gallery-main" src="" alt="Product Image">
+      <div class="thumbnails" id="thumbnailsContainer"></div>
+    </section>
+
+    <!-- Right Column: Product Details -->
+    <section class="product-info">
+      <span class="category" id="productCategory">Loading...</span>
+      <h1 id="productName">Loading Product...</h1>
+      <p class="price" id="productPrice"></p>
+      <p class="description" id="productDescription"></p>
+
+      <div class="options">
+        <select id="colorSelect" name="color" aria-label="Select Color">
+          <option value="black">Color: Matte Black</option>
+          <option value="navy">Color: Deep Navy</option>
+          <option value="olive">Color: Olive Green</option>
+        </select>
+        <input id="quantityInput" name="quantity" type="number" value="1" min="1" max="10" aria-label="Quantity">
+      </div>
+
+      <button id="addToCartBtn" class="add-to-cart">Add to Cart</button>
+    </section>
+  </main>
+
+  <script>
+    let currentProduct = null;
+
+    function changeImage(el) {
+      document.getElementById('mainImage').src = el.src;
+      document.querySelectorAll('.thumbnails img').forEach(img => img.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    document.getElementById('addToCartBtn').addEventListener('click', () => {
+      if (!currentProduct) return;
+
+      const qty = Math.max(1, parseInt(document.getElementById('quantityInput').value, 10) || 1);
+      const imageList = currentProduct.images
+        ? currentProduct.images.split(',').map(s => s.trim()).filter(Boolean)
+        : (currentProduct.image_url ? [currentProduct.image_url] : []);
+
+      let cart = JSON.parse(localStorage.getItem('cart')) || [];
+      const existing = cart.find(item => item.id === currentProduct.id);
+
+      if (existing) {
+        existing.quantity += qty;
+      } else {
+        cart.push({
+          id: currentProduct.id,
+          name: currentProduct.name,
+          price: Number(currentProduct.price),
+          image: imageList[0] || '',
+          quantity: qty
+        });
+      }
+
+      localStorage.setItem('cart', JSON.stringify(cart));
+      alert(`${currentProduct.name} (×${qty}) added to cart!`);
+    });
+
+    async function loadProduct() {
+      const params = new URLSearchParams(window.location.search);
+      const productId = params.get('id');
+
+      if (!productId) {
+        document.getElementById('productCategory').textContent = '';
+        document.getElementById('productName').textContent = 'Product not found (missing ?id= in URL)';
+        return;
+      }
+
+      try {
+        const res = await fetch(`http://localhost:5000/api/products/${productId}`);
+        if (!res.ok) throw new Error('Failed to load product');
+        const product = await res.json();
+        currentProduct = product;
+
+        document.title = product.name;
+        document.getElementById('productCategory').textContent = product.category || '';
+        document.getElementById('productName').textContent = product.name || '';
+        document.getElementById('productPrice').textContent = `₹${Number(product.price).toLocaleString('en-IN')}`;
+        document.getElementById('productDescription').textContent = product.description || '';
+
+        const imageList = product.images
+          ? product.images.split(',').map(s => s.trim()).filter(Boolean)
+          : (product.image_url ? [product.image_url] : []);
+
+        const mainImage = document.getElementById('mainImage');
+        const thumbsContainer = document.getElementById('thumbnailsContainer');
+        thumbsContainer.innerHTML = '';
+
+        if (imageList.length > 0) {
+          mainImage.src = imageList[0];
+          mainImage.alt = product.name;
+
+          imageList.forEach((src, index) => {
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = `${product.name} ${index + 1}`;
+            if (index === 0) img.classList.add('active');
+            img.onclick = () => changeImage(img);
+            thumbsContainer.appendChild(img);
+          });
+        }
+      } catch (err) {
+        console.error(err);
+        document.getElementById('productCategory').textContent = '';
+        document.getElementById('productName').textContent = 'Error loading product';
+      }
+    }
+
+    loadProduct();
+  </script>
+
+</body>
+</html>
